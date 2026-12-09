@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pulso TCP · Análisis de transferencia</title>
+<!-- __PULSO_FONT_LICENSE__ -->
+<style>
+@font-face{
+  font-family:"Pulso Serif";font-style:normal;font-weight:400;font-display:swap;
+  src:url("data:font/ttf;base64,/*__PULSO_FONT__*/") format("truetype");
+}
+:root{
+  color-scheme:light;
+  --paper:#f3f4e9;--ink:#1c3028;--muted:#4d6256;--line:#ccd6c7;
+  --dark:#172e25;--dark-rule:#40574a;--pale:#e6eedf;--soft:#aebfb1;
+  --accent:#d8f19e;--strong:#356b50;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --display:"Pulso Serif","Liberation Serif",Georgia,serif;
+  font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);border-top:4px solid var(--ink)}
+::selection{background:var(--accent);color:var(--dark)}
+:focus-visible{outline:2px solid currentColor;outline-offset:4px}
+a{color:inherit;text-underline-offset:.23em}
+h1,h2,h3,p,figure,dl,dd{margin:0}
+h1,h2{font-family:var(--display);font-weight:400;letter-spacing:-.035em;line-height:1}
+.shell{width:min(calc(100% - 72px),1360px);margin-inline:auto}
+.masthead{min-height:69px;padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:16px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:720;font-size:17px;letter-spacing:-.035em}
+.attribution{color:var(--muted);font-size:13px;line-height:1.35;margin:3px 0 0}
+.attribution strong{color:var(--ink);font-weight:700}
+.mark{width:31px;height:20px;position:relative;display:flex;gap:3px;align-items:end}
+.mark i{width:4px;background:var(--strong);height:7px;display:block}
+.mark i:nth-child(2){height:12px}.mark i:nth-child(3){height:19px}.mark i:nth-child(4){height:11px}.mark i:nth-child(5){height:5px}
+.edition{font:12px var(--mono);text-align:right;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.intro{display:flex;align-items:end;justify-content:space-between;gap:26px;padding:36px 0 29px}
+h1{font-size:clamp(3rem,6.5vw,6rem);max-width:21ch}
+.intro p{font-size:14px;color:var(--muted);margin-top:14px;overflow-wrap:anywhere}
+.state-meta{text-align:right;display:grid;justify-items:end;align-content:end;gap:9px;min-width:160px}
+.state{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700}
+.state::before{content:"";width:8px;height:8px;background:currentColor;border-radius:50%}
+.state[data-state="verified"]{color:#2d6749}.state[data-state="failed"]{color:#9b372b}
+.state[data-state="copying"]::before{animation:signal 2s ease-out infinite}
+@keyframes signal{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important}}
+time{font:11px var(--mono);color:var(--muted);text-transform:uppercase;white-space:nowrap}
+.hero{background:var(--dark);color:var(--pale);border-radius:3px;padding:24px 32px 20px}
+.hero-head{display:flex;justify-content:space-between;align-items:start;gap:12px;margin-bottom:19px}
+.hero h2{font-size:clamp(2rem,3.5vw,3.3rem);color:#f1f5e7}
+.hero-head p,.metric-head p{font-size:12px;margin-top:7px}
+.hero-head p{color:var(--soft)}
+.hero-status{font:12px var(--mono);color:var(--accent);padding-top:6px;text-align:right;white-space:nowrap}
+.hero-body{display:grid;grid-template-columns:minmax(0,1fr) 216px;gap:28px;align-items:stretch}
+.plot-frame{position:relative;min-width:0}
+.plot{display:block;width:100%;height:162px}
+.hero .plot{height:248px;color:var(--pale)}
+.chart-reading{display:block;min-height:23px;font:11px/1.5 var(--mono);color:var(--muted);text-align:right;margin-top:1px}
+.hero .chart-reading{color:var(--soft)}
+.summary{border-left:1px solid var(--dark-rule);padding:0 0 2px 23px;align-self:stretch;display:flex;flex-direction:column}
+.summary div{padding:10px 0;border-bottom:1px solid var(--dark-rule);display:grid;gap:3px}
+.summary div:first-child{padding-top:1px}
+.summary div:last-child{border-bottom:0;margin-top:auto}
+.summary dt{color:var(--soft);font-size:12px}
+.summary dd{font:500 23px/1.2 var(--mono);letter-spacing:-.045em;color:#f0f6e9}
+.summary dd span{font-size:11px;letter-spacing:0;color:var(--soft);margin-left:.35em}
+.band{display:grid;grid-template-columns:1.45fr 1.3fr .85fr .65fr;gap:20px;padding:14px 5px 17px;border-bottom:1px solid var(--line);margin:8px 0 34px}
+.band dt{color:var(--muted);font-size:11px;margin-bottom:4px}
+.band dd{font:12px/1.45 var(--mono);overflow-wrap:anywhere}
+.section-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:14px}
+.section-title h2{font-size:clamp(2.15rem,4vw,3.2rem)}
+.section-title p{color:var(--muted);font-size:12px;text-align:right}
+.metrics{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);margin-bottom:35px}
+.metric{padding:20px 20px 14px 0;border-bottom:1px solid var(--line);min-width:0}
+.metric:nth-child(even){border-left:1px solid var(--line);padding-left:20px;padding-right:0}
+.metric-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:7px}
+.metric-head h3{font-weight:670;font-size:17px;letter-spacing:-.025em}
+.metric-head p{color:var(--muted)}
+.metric-value{font:500 24px/1 var(--mono);letter-spacing:-.04em;white-space:nowrap}
+.metric-value small{font:11px var(--mono);color:var(--muted);margin-left:5px}
+.integrity{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:20px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:17px 0 19px;margin-bottom:34px}
+.integrity h3{font-size:15px;margin-bottom:4px}
+.digest{font:12px/1.65 var(--mono);word-break:break-all;max-width:72ch}
+.integrity p:not(.digest){color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.error{padding:13px 15px;background:#f9e9e1;color:#7a3024;margin-bottom:18px;overflow-wrap:anywhere}
+.details{margin-bottom:26px;border-bottom:1px solid var(--line)}
+.details summary{cursor:pointer;padding:12px 0;font-weight:660}
+.details p{color:var(--muted);max-width:76ch;font-size:13px;margin:0 0 12px}
+.table-wrap{overflow-x:auto;padding-bottom:16px}
+table{width:100%;border-collapse:collapse;text-align:left;font:12px var(--mono);white-space:nowrap}
+th,td{padding:10px 10px;border-bottom:1px solid var(--line)}
+th{font:650 11px system-ui;color:var(--muted)}
+th:first-child,td:first-child{padding-left:0}
+footer{border-top:1px solid var(--line);color:var(--muted);padding:19px 0 29px;font-size:12px;display:flex;justify-content:space-between;gap:14px}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:900px){
+  .shell{width:calc(100% - 44px)}.hero{padding-inline:22px}
+  .hero-body{grid-template-columns:minmax(0,1fr) 168px;gap:18px}
+  .summary{padding-left:15px}.summary dd{font-size:19px}
+}
+@media(max-width:640px){
+  .shell{width:calc(100% - 28px)}.masthead{min-height:61px;gap:12px}.edition{font-size:11px;max-width:14ch}
+  .intro{display:grid;gap:16px;padding:24px 0 21px}h1{font-size:clamp(2.6rem,10vw,3.8rem);max-width:13ch}
+  .intro p{font-size:13px;margin-top:9px}.state-meta{justify-items:start;text-align:left;gap:4px}
+  .hero{padding:18px 12px 14px}.hero-head{margin-bottom:12px}.hero-head p{font-size:12px}.hero-status{font-size:11px}
+  .hero-body{grid-template-columns:1fr;gap:8px}.hero .plot{height:205px}
+  .summary{border-left:0;border-top:1px solid var(--dark-rule);padding:8px 0 0;display:grid;grid-template-columns:1fr 1fr;gap:5px 9px}
+  .summary div,.summary div:first-child,.summary div:last-child{margin:0;padding:5px 0;border-bottom:0;min-width:0}
+  .summary dd{font-size:17px}.summary dt{font-size:11px}
+  .band{grid-template-columns:1fr 1fr;gap:13px;padding-inline:0;margin-bottom:25px}
+  .section-title{display:block}.section-title p{text-align:left;margin-top:6px}
+  .metrics{grid-template-columns:1fr;margin-bottom:26px}.metric,.metric:nth-child(even){padding:17px 0 9px;border-left:0}
+  .metric-value{font-size:21px}.integrity{grid-template-columns:1fr;gap:8px}
+  footer{font-size:11px}
+}
+@media print{
+  @page{margin:14mm}
+  body{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .shell{width:100%}.hero,.metric,.integrity{break-inside:avoid}.chart-reading{display:none}
+}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header class="masthead">
+    <div>
+      <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Pulso TCP</div>
+      <p class="attribution">Diseñada y construida por <strong>Cristian Maureira</strong>.</p>
+    </div>
+    <p class="edition" id="edition">Informe de transferencia</p>
+  </header>
+  <section class="intro" aria-labelledby="title">
+    <div><h1 id="title">Análisis de transferencia</h1><p id="subtitle"></p></div>
+    <div class="state-meta"><p class="state" id="state" role="status"></p><time id="date"></time></div>
+  </section>
+  <p id="error" class="error" role="alert" hidden></p>
+  <section class="hero" aria-labelledby="throughput-title">
+    <div class="hero-head">
+      <div><h2 id="throughput-title">Throughput</h2><p>Datos de archivo confirmados por TCP</p></div>
+      <span id="hero-status" class="hero-status"></span>
+    </div>
+    <div class="hero-body">
+      <figure class="plot-frame">
+        <canvas id="bps" class="plot" tabindex="0" role="img" aria-label="Throughput de la copia por tiempo. Usa flecha izquierda o derecha para inspeccionar muestras."></canvas>
+        <figcaption id="bps-reading" class="chart-reading">Tiempo desde el inicio de la copia</figcaption>
+      </figure>
+      <dl class="summary">
+        <div><dt id="average-label">Media de la copia</dt><dd id="average">—</dd></div>
+        <div><dt>Pico por intervalo</dt><dd id="peak">—</dd></div>
+        <div><dt>Volumen confirmado</dt><dd id="volume">—</dd></div>
+        <div><dt>Tiempo de copia</dt><dd id="duration">—</dd></div>
+      </dl>
+    </div>
+  </section>
+  <dl class="band">
+    <div><dt>Archivo de origen</dt><dd id="file">—</dd></div>
+    <div><dt>Receptor TCP</dt><dd id="peer">—</dd></div>
+    <div><dt>Conexiones de datos</dt><dd id="streams">—</dd></div>
+    <div><dt>Muestreo nominal</dt><dd id="interval">—</dd></div>
+  </dl>
+  <section aria-labelledby="metrics-title">
+    <div class="section-title"><h2 id="metrics-title">Telemetría de red</h2></div>
+    <div class="metrics">
+      <figure class="metric">
+        <div class="metric-head"><div><h3>RTT</h3><p>Mediana de los flujos</p></div><span class="metric-value" id="rtt-value">—</span></div>
+        <canvas id="rtt" class="plot" tabindex="0" role="img" aria-label="RTT por tiempo. Usa las flechas para inspeccionar muestras."></canvas>
+        <figcaption class="chart-reading" id="rtt-reading">Tiempo desde el inicio de la copia</figcaption>
+      </figure>
+      <figure class="metric">
+        <div class="metric-head"><div><h3>Segmentos TCP por segundo</h3><p>Segmentos de datos enviados, según TCP_INFO</p></div><span class="metric-value" id="pps-value">—</span></div>
+        <canvas id="pps" class="plot" tabindex="0" role="img" aria-label="Segmentos TCP de datos por segundo. Usa las flechas para inspeccionar muestras."></canvas>
+        <figcaption class="chart-reading" id="pps-reading">Tiempo desde el inicio de la copia</figcaption>
+      </figure>
+      <figure class="metric">
+        <div class="metric-head"><div><h3>TTL recibido</h3><p>Observado al abrir cada flujo</p></div><span class="metric-value" id="ttl-value">—</span></div>
+        <canvas id="ttl" class="plot" tabindex="0" role="img" aria-label="TTL mediano del establecimiento TCP y rango entre flujos. Usa las flechas para inspeccionar muestras."></canvas>
+        <figcaption class="chart-reading" id="ttl-reading">Tiempo desde el inicio de la copia</figcaption>
+      </figure>
+      <figure class="metric">
+        <div class="metric-head"><div><h3>MTU de ruta</h3><p>PMTU mínima de los flujos</p></div><span class="metric-value" id="pmtu-value">—</span></div>
+        <canvas id="pmtu" class="plot" tabindex="0" role="img" aria-label="MTU mínima de ruta por tiempo. Usa las flechas para inspeccionar muestras."></canvas>
+        <figcaption class="chart-reading" id="pmtu-reading">Tiempo desde el inicio de la copia</figcaption>
+      </figure>
+    </div>
+  </section>
+  <section class="integrity" aria-label="Integridad del archivo">
+    <div><h3>Integridad del archivo</h3><p class="digest" id="digest">SHA-256 pendiente</p><p id="target"></p></div>
+    <p id="verification-time"></p>
+  </section>
+  <details class="details" id="details">
+    <summary>Detalle por conexión TCP</summary>
+    <p id="copy-window" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Flujo</th><th>Origen</th><th>Receptor</th><th>Bytes confirmados</th><th>TTL</th><th>RTT</th><th>PMTU</th><th>MSS</th><th>Segmentos</th><th>Retrans.</th></tr></thead>
+        <tbody id="flow-rows"></tbody>
+      </table>
+    </div>
+  </details>
+  <details class="details">
+    <summary>Cómo se midió</summary>
+    <p>La media usa los bytes del archivo y el tiempo entre el inicio del envío y la última confirmación del receptor. Incluye la escritura en la caché del sistema de archivos. El SHA-256 y la sincronización a disco se contabilizan en la verificación. Los intervalos usan bytes de archivo reconocidos por TCP.</p>
+    <p>RTT, PMTU, MSS, retransmisiones y segmentos provienen de TCP_INFO en el emisor. Los segmentos incluyen retransmisiones de datos y excluyen ACK sin carga desde el emisor. Los contadores y la captura física pueden diferir por offloads e interfaces.</p>
+    <p>El TTL o Hop Limit procede del establecimiento de cada socket de datos en el receptor. La gráfica conserva esa observación a lo largo del envío y muestra el rango si difiere entre flujos. El PMTU es la estimación del kernel de la MTU de ruta. Los valores ausentes se muestran con un guion.</p>
+  </details>
+  <div class="sr-only" role="status" aria-atomic="true" id="reading-status"></div>
+  <footer><p id="version"></p></footer>
+</main>
+<noscript>Habilita JavaScript para ver el informe y sus gráficas.</noscript>
+<script id="pulso-data" type="application/json">/*__PULSO_DATA__*/</script>
+<script>
+"use strict";
+const initial = JSON.parse(document.getElementById("pulso-data").textContent);
+let run = initial.run;
+let samples = run.samples;
+let selected = null;
+let refreshed;
+const byId = id => document.getElementById(id);
+const fmt = (n, digits=0) => n == null ? "—" : new Intl.NumberFormat("es-CL", {maximumFractionDigits:digits}).format(n);
+const byteUnits = ["B", "KiB", "MiB", "GiB", "TiB"];
+function byteValue(bytes) {
+  if(bytes == null) return ["—", ""];
+  const power = Math.min(byteUnits.length - 1, Math.max(0, Math.floor(Math.log(bytes || 1) / Math.log(1024))));
+  return [fmt(bytes / 1024 ** power, power ? 2 : 0), byteUnits[power]];
+}
+function showPair(id, value, unit) {
+  const element = byId(id);
+  element.textContent = value;
+  if(unit){
+    const suffix = document.createElement(id.endsWith("-value") ? "small" : "span");
+    suffix.textContent = unit;
+    element.append(suffix);
+  }
+}
+function show(id, text) { byId(id).textContent = text; }
+function asRate(rate) {
+  if (rate == null) return ["—", ""];
+  if (rate >= 1e9) return [fmt(rate / 1e9, 2), "Gb/s"];
+  if (rate >= 1e6) return [fmt(rate / 1e6, 1), "Mb/s"];
+  return [fmt(rate / 1e3, 1), "kb/s"];
+}
+const plotSpecs = {
+  bps:{unit:"Gb/s", div:1e9, digits:3, floor:0, zero:true, rate:true, color:"#d8f19e", dark:true},
+  rtt:{unit:"ms", div:1, digits:3, floor:0, zero:true, color:"#356b50"},
+  pps:{unit:"kseg/s", div:1e3, digits:2, floor:0, zero:true, rate:true, color:"#766039"},
+  ttl:{unit:"TTL", div:1, digits:1, floor:1, step:true, color:"#515b88"},
+  pmtu:{unit:"B", div:1, digits:0, floor:0, step:true, color:"#356b50"}
+};
+const labels = {preparing:"Preparando",copying:"En transferencia",verifying:"Verificando copia",verified:"Copia verificada",failed:"Transferencia fallida"};
+function renderSummary() {
+  const latest = samples.at(-1) || {};
+  const span = run.duration ?? latest.t;
+  const currentAvg = latest.bytes != null && span ? latest.bytes * 8 / span : null;
+  const progress = latest.bytes != null ? (run.size ? 100 * latest.bytes / run.size : 100) : null;
+  show("edition", run.loopback ? "Prueba local · Loopback" :
+    initial.live ? "Supervisión en vivo" : "Informe de transferencia");
+  show("title", initial.live ? "Transferencia en vivo" : "Análisis de transferencia");
+  const streamText = run.streams === 1 ? "1 flujo TCP" : run.streams + " flujos TCP";
+  show("subtitle", run.file + " · " + streamText);
+  show("state", labels[run.state] || run.state);
+  byId("state").dataset.state = run.state;
+  byId("error").hidden = !run.error;
+  show("error", run.error || "");
+  const date = byId("date");
+  date.dateTime = run.start;
+  date.textContent = new Intl.DateTimeFormat("es-CL", {dateStyle:"medium", timeStyle:"short"}).format(new Date(run.start));
+  show("hero-status", progress != null ? fmt(progress, 1) + " % del archivo" : "Esperando datos");
+  show("average-label", run.state === "copying" ? "Media acumulada" : "Media de la copia");
+  showPair("average", ...asRate(run.average_bps ?? currentAvg));
+  showPair("peak", ...asRate(run.peak_bps));
+  showPair("volume", ...byteValue(latest.bytes));
+  showPair("duration", fmt(span, 2), span != null ? "s" : "");
+  show("file",run.file);
+  show("peer",run.peer);
+  show("streams",streamText);
+  show("interval",fmt(run.interval,2) + " s");
+  showPair("rtt-value",fmt(latest.rtt,3),latest.rtt == null ? "" : "ms");
+  showPair("pps-value",fmt(latest.pps == null ? null : latest.pps / 1e3,2),latest.pps == null ? "" : "kseg/s");
+  const range = latest.ttl_low != null && latest.ttl_low !== latest.ttl_high;
+  showPair("ttl-value",range ? fmt(latest.ttl_low) + "–" + fmt(latest.ttl_high) : fmt(latest.ttl,1), "");
+  showPair("pmtu-value",fmt(latest.pmtu),latest.pmtu == null ? "" : "B");
+  show("digest", run.sha256 ? "SHA-256  " + run.sha256 : run.state === "failed" ? "Verificación incompleta" : "SHA-256 pendiente");
+  show("target",run.destination ? "Archivo recibido · " + run.destination : "");
+  show("verification-time",run.verify_seconds == null ? "" : fmt(run.verify_seconds,2) + " s de verificación");
+  show("version","Pulso TCP " + run.version);
+  const copyWindow = [run.copy_started_utc, run.copy_ended_utc].filter(Boolean)
+    .map(value => value.replace("T", " ").replace("+00:00", ""));
+  byId("copy-window").hidden = !copyWindow.length;
+  show("copy-window", "Copia en UTC · " + copyWindow.join(" → "));
+  const rows = run.flows.map(flow => {
+    const row = document.createElement("tr");
+    for (const value of [flow.index, flow.source, flow.peer, fmt(flow.acked), fmt(flow.ttl),
+      flow.rtt_ms == null ? "—" : fmt(flow.rtt_ms,3) + " ms", fmt(flow.pmtu), fmt(flow.mss),
+      fmt(flow.segments), fmt(flow.retransmits)]) {
+      const cell = document.createElement("td");
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  });
+  byId("flow-rows").replaceChildren(...rows);
+  byId("details").hidden = !rows.length;
+}
+function niceStep(span, ticks) {
+  const raw = span / ticks;
+  const scale = 10 ** Math.floor(Math.log10(raw));
+  return ([1,2,2.5,5,10].find(step => step >= raw / scale) || 10) * scale;
+}
+function readPoint(id, point, value, unit, digits) {
+  const range = id === "ttl" && point?.ttl_low != null && point.ttl_low !== point.ttl_high;
+  const reading = point
+    ? fmt(point.t, 2) + " s   ·   " + (range ? fmt(point.ttl_low) + "–" + fmt(point.ttl_high) : fmt(value,digits))
+      + (value != null && id !== "ttl" ? " " + unit : "")
+    : "Tiempo desde el inicio de la copia";
+  show(id + "-reading", reading);
+}
+function draw(id) {
+  let spec = plotSpecs[id];
+  if (id === "bps" && run.peak_bps > 0 && run.peak_bps < 1e9) {
+    spec = {...spec, unit:run.peak_bps >= 1e6 ? "Mb/s" : "kb/s", div:run.peak_bps >= 1e6 ? 1e6 : 1e3};
+  }
+  const canvas = byId(id);
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height) return;
+  const ratio = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(ratio, ratio);
+  const left = width < 420 ? 52 : 66, end = width - 14, top = 24, bottom = height - 25;
+  const span = end - left;
+  const grid = spec.dark ? "#40574a" : "#d0d8ce";
+  const ink = spec.dark ? "#aebfb1" : "#4d6256";
+  ctx.font = "11px " + getComputedStyle(document.documentElement).getPropertyValue("--mono");
+  const points = samples.map((sample,index) => ({...sample, from:samples[index-1]?.t || 0,
+    y:sample[id] == null ? null : sample[id] / spec.div}));
+  let low = Infinity, high = -Infinity;
+  for (const point of points) {
+    if (point.y == null) continue;
+    low = Math.min(low, id === "ttl" ? point.ttl_low : point.y);
+    high = Math.max(high, id === "ttl" ? point.ttl_high : point.y);
+  }
+  const hasValues = Number.isFinite(high);
+  if (!hasValues) { low = 0; high = 1; }
+  const padding = spec.step ? (id === "ttl" ? 3 : Math.max(40, high * 0.06)) : 0;
+  low = spec.zero ? 0 : Math.max(spec.floor, low - padding);
+  high += padding;
+  if (high <= low) high = low + 1;
+  const yStep = niceStep(high - low, 3);
+  low = Math.floor(low / yStep) * yStep;
+  high = Math.ceil(high / yStep) * yStep;
+  const sampleEnd = points.at(-1)?.t || 0;
+  const xStep = niceStep(Math.max(0.01, sampleEnd || run.interval), width < 460 ? 4 : 5);
+  const maxTime = Math.max(xStep, Math.ceil(sampleEnd / xStep) * xStep);
+  const x = value => left + value / maxTime * span;
+  const y = value => bottom - (value - low) / (high - low) * (bottom - top);
+  function line(x1,y1,x2,y2,color) {
+    ctx.strokeStyle=color;
+    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  }
+  ctx.lineWidth = 1;
+  ctx.fillStyle = ink;
+  ctx.textAlign = "left";
+  ctx.fillText(spec.unit,5,12);
+  for(let i=0; i<=Math.round((high-low)/yStep); i++){
+    const value=low+i*yStep, pos=y(value);
+    line(left,pos,end,pos,grid);
+    ctx.textAlign="right";
+    ctx.fillText(fmt(value,spec.digits),left-7,pos+4);
+  }
+  for(let i=0; i<=Math.round(maxTime/xStep); i++){
+    const value=i*xStep, pos=x(value);
+    line(pos,top,pos,bottom,grid);
+    ctx.textAlign=i===0 ? "left" : i===Math.round(maxTime/xStep) ? "right" : "center";
+    ctx.fillText(fmt(value,3)+" s",pos,height-7);
+  }
+  canvas._domain={left,end,x,maxTime};
+  if (!hasValues) {
+    ctx.textAlign="center";
+    ctx.fillText("Sin muestras disponibles",left+span/2,top+(bottom-top)/2);
+    readPoint(id,null,null,spec.unit,spec.digits);
+    return;
+  }
+  const runs = [];
+  let segment = [];
+  for (const point of points) {
+    if (point.y == null) {
+      if(segment.length) runs.push(segment);
+      segment=[];
+    } else { segment.push(point); }
+  }
+  if(segment.length) runs.push(segment);
+  function path(series, field, begin, anchor, steps) {
+    series.forEach((point,index) => {
+      const yy = y(point[field]), xx = x(index === 0 && anchor ? 0 : point.t);
+      if (index === 0 && begin) ctx.moveTo(xx,yy);
+      else {
+        if (steps && index) ctx.lineTo(xx,y(series[index-1][field]));
+        ctx.lineTo(xx,yy);
+      }
+    });
+    if(anchor && series.length === 1) ctx.lineTo(x(series[0].t), y(series[0][field]));
+  }
+  function ratePath(series) {
+    ctx.moveTo(x(series[0].from), y(series[0].y));
+    for (const point of series) {
+      ctx.lineTo(x(point.from), y(point.y));
+      ctx.lineTo(x(point.t), y(point.y));
+    }
+  }
+  for (const series of runs) {
+    const anchor = id === "ttl" && points[0] === series[0];
+    if(id === "ttl" && series[0].ttl_low !== series[0].ttl_high){
+      ctx.beginPath();path(series,"ttl_high",true,anchor,true);
+      if(anchor)ctx.lineTo(x(series.at(-1).t),y(series.at(-1).ttl_high));
+      path(series.slice().reverse(),"ttl_low",false,false,true);
+      if(anchor)ctx.lineTo(x(0),y(series[0].ttl_low));
+      ctx.closePath();ctx.fillStyle="#515b8830";ctx.fill();
+    }
+    if(spec.dark){
+      ctx.beginPath();ratePath(series);
+      ctx.lineTo(x(series.at(-1).t),bottom);ctx.lineTo(x(series[0].from),bottom);
+      ctx.closePath();ctx.fillStyle="#d8f19e24";ctx.fill();
+    }
+    ctx.beginPath();
+    if(spec.rate) ratePath(series); else path(series,"y",true,anchor,spec.step);
+    ctx.lineWidth=spec.dark ? 2.3 : 2;ctx.strokeStyle=spec.color;ctx.stroke();
+    const last=series.at(-1);
+    ctx.beginPath();ctx.arc(x(last.t),y(last.y),3.3,0,Math.PI*2);ctx.fillStyle=spec.color;ctx.fill();
+  }
+  const point = selected != null ? points[selected] : null;
+  if(point){
+    ctx.save();ctx.setLineDash([4,4]);ctx.lineWidth=1;
+    line(x(point.t),top,x(point.t),bottom,ink);ctx.restore();
+    if(point.y != null){
+      ctx.beginPath();ctx.arc(x(point.t),y(point.y),4.5,0,Math.PI*2);ctx.fillStyle=spec.color;ctx.fill();
+    }
+  }
+  readPoint(id,point,point?.y,spec.unit,spec.digits);
+}
+const redraw = () => Object.keys(plotSpecs).forEach(draw);
+const observer = new ResizeObserver(redraw);
+for (const id of Object.keys(plotSpecs)) {
+  const canvas=byId(id);
+  observer.observe(canvas);
+  canvas.addEventListener("pointermove", event => {
+    if (!samples.length || !canvas._domain) return;
+    const position=event.clientX-canvas.getBoundingClientRect().left;
+    const {left,end,maxTime}=canvas._domain;
+    const time=(position-left)/(end-left)*maxTime;
+    let lo=0, hi=samples.length-1;
+    while(lo<hi){
+      const middle=(lo+hi)>>1;
+      if (samples[middle].t < time) lo=middle+1; else hi=middle;
+    }
+    selected=lo>0 && Math.abs(samples[lo-1].t-time)<Math.abs(samples[lo].t-time) ? lo-1 : lo;
+    redraw();
+  });
+  canvas.addEventListener("pointerleave", () => {selected=null;redraw();});
+  canvas.addEventListener("blur", () => {selected=null;redraw();});
+  canvas.addEventListener("keydown", event => {
+    if (!samples.length) return;
+    if (event.key === "Escape") {selected=null;redraw();show("reading-status","");return;}
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    selected=selected==null ? (event.key==="ArrowLeft" ? samples.length-1 : 0)
+      : Math.max(0,Math.min(samples.length-1,selected+(event.key==="ArrowLeft"?-1:1)));
+    redraw();
+    show("reading-status", byId(id + "-reading").textContent);
+  });
+}
+async function poll() {
+  try {
+    const response=await fetch("/estado?desde="+samples.length,{cache:"no-store"});
+    if(!response.ok) throw new Error("Estado de panel no disponible");
+    run=await response.json();
+    samples=samples.concat(run.samples);
+    refreshed=Date.now();
+    renderSummary();redraw();
+  } catch {
+    if(Date.now()-refreshed>2200) show("state","Panel desconectado");
+  }
+  if(!["verified","failed"].includes(run.state)) setTimeout(poll,450);
+}
+renderSummary();
+redraw();
+if(initial.live && !["verified","failed"].includes(run.state)){
+  refreshed=Date.now();
+  setTimeout(poll,300);
+}
+</script>
+</body>
+</html>
